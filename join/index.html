@@ -66,6 +66,33 @@
             padding: 0 8px;
         }
 
+        [hidden] { display: none !important; }
+
+        .verify-intro { color: var(--ink-soft); text-align: left; }
+        .verify-intro p { margin: .6rem 0; }
+        .passphrase-form { margin: 1.5rem 0 0; text-align: left; }
+        .passphrase-form label { display: block; font-weight: 600; margin-bottom: .5rem; }
+        .passphrase-row { display: flex; gap: .6rem; }
+        .passphrase-row input {
+            width: 100%; min-width: 0; padding: .75rem .85rem;
+            border: 1px solid var(--hair-strong); border-radius: var(--radius);
+            background: var(--paper); color: var(--ink); font: inherit;
+        }
+        .verify-button {
+            flex-shrink: 0; border: 0; border-radius: var(--radius);
+            padding: .75rem 1rem; background: var(--pku); color: white;
+            font: inherit; font-weight: 600; cursor: pointer;
+        }
+        .verify-button:disabled { opacity: .6; cursor: wait; }
+        .verify-status { min-height: 1.7em; margin: .7rem 0 0; color: var(--ink-soft); font-size: .9rem; }
+        .verify-status.error { padding: 0; color: var(--pku); }
+        .qr-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem 1rem; margin: 1rem 0; }
+        .reset-button { border: 0; background: none; color: var(--ink-faint); font: inherit; cursor: pointer; text-decoration: underline; }
+        @media (max-width: 420px) {
+            .passphrase-row { flex-direction: column; }
+            .verify-button { width: 100%; }
+        }
+
         /* 入群两步：编号步骤 */
         .join-steps {
             list-style: none;
@@ -114,16 +141,36 @@
             </header>
 
             <div class="sheet qr-sheet">
-                <p class="qr-caption">扫码进入入口群</p>
-                <div class="qr-frame">
-                    <div id="qr-container">
-                        <p class="loading">正在加载二维码…</p>
+                <section id="verification" aria-labelledby="verify-title">
+                    <p class="qr-caption" id="verify-title">输入树洞口令</p>
+                    <div class="verify-intro">
+                        <p>请在北大树洞中搜索<strong>5542735</strong>，将<strong>搜索结果中第一个树洞的洞编号</strong>作为口令填写。</p>
+                        <p><a href="https://treehole.pku.edu.cn/" target="_blank" rel="noopener noreferrer">打开北大树洞 ↗</a></p>
                     </div>
-                </div>
-                <ol class="join-steps" style="text-align:left;">
-                    <li><span>扫码加入<strong>入口群</strong>。</span></li>
-                    <li><span>在入口群内添加好友，由好友邀请进入正式群（受微信群人数限制所致）。</span></li>
-                </ol>
+                    <form id="passphrase-form" class="passphrase-form">
+                        <label for="passphrase">加群验证口令</label>
+                        <div class="passphrase-row">
+                            <input id="passphrase" type="password" required maxlength="128" autocomplete="off"
+                                autocapitalize="off" spellcheck="false" inputmode="numeric" placeholder="填写第一个树洞的洞编号"
+                                aria-describedby="verify-status">
+                            <button id="verify-button" class="verify-button" type="submit">验证并查看</button>
+                        </div>
+                    </form>
+                    <p id="verify-status" class="verify-status" role="status" aria-live="polite">校园网和校外网络均可使用。</p>
+                    <noscript><p class="error">请启用 JavaScript 后输入口令。</p></noscript>
+                </section>
+                <section id="qr-result" hidden aria-labelledby="qr-title">
+                    <p class="qr-caption" id="qr-title" tabindex="-1">验证通过 · 扫码进入入口群</p>
+                    <div class="qr-frame"><img id="qr-image" alt="组合数学入口群二维码"></div>
+                    <div class="qr-actions">
+                        <a id="save-qr" download="组合数学入群二维码.png">保存二维码</a>
+                        <button id="reset-button" class="reset-button" type="button">隐藏二维码</button>
+                    </div>
+                    <ol class="join-steps" style="text-align:left;">
+                        <li><span>扫码加入<strong>入口群</strong>。手机上可先保存二维码，再在微信中识别。</span></li>
+                        <li><span>在入口群内添加好友，由好友邀请进入正式群（受微信群人数限制所致）。</span></li>
+                    </ol>
+                </section>
             </div>
         </div>
     </div>
@@ -135,24 +182,7 @@
         </div>
     </footer>
 
-    <script>
-        // 二维码托管在校内服务器，仅北京大学校园网 (CERNET2 IPv6) 可访问。
-        // 校外来源会被服务器 403 拒绝，图片加载失败后显示提示。
-        document.addEventListener('DOMContentLoaded', function () {
-            const qrContainer = document.getElementById('qr-container');
-            const img = new Image();
-            img.alt = '入群二维码';
-            img.onload = function () {
-                qrContainer.innerHTML = '';
-                qrContainer.appendChild(img);
-            };
-            img.onerror = function () {
-                qrContainer.innerHTML =
-                    `<p class="error">加载失败，请使用校园网，或在树洞 5542735 获取校外访问链接。</p>`;
-            };
-            img.src = 'https://comb947.dedyn.io/qr.png';
-        });
-    </script>
+    <script src="/join/verify.js"></script>
     <script src="/common/reveal.js"></script>
 </body>
 
