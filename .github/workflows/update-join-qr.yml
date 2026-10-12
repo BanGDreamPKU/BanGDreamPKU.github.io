@@ -1,0 +1,72 @@
+name: Update join QR
+
+on:
+  workflow_dispatch:
+  repository_dispatch:
+    types: [join-qr-updated]
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: update-join-qr
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout website
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+
+      - name: Check image access configuration
+        env:
+          DISPLAY_IMAGES_TOKEN: ${{ secrets.DISPLAY_IMAGES_TOKEN }}
+          JOIN_PASSPHRASE: ${{ secrets.JOIN_PASSPHRASE }}
+        run: |
+          test -n "$DISPLAY_IMAGES_TOKEN" || { echo 'Configure DISPLAY_IMAGES_TOKEN with read-only access to display-images.'; exit 1; }
+          test -n "$JOIN_PASSPHRASE" || { echo 'Configure JOIN_PASSPHRASE.'; exit 1; }
+
+      - name: Checkout private image source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: BanGDreamPKU/display-images
+          ref: main
+          path: .private-images
+          token: ${{ secrets.DISPLAY_IMAGES_TOKEN }}
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+
+      - name: Encrypt and verify QR
+        env:
+          JOIN_PASSPHRASE: ${{ secrets.JOIN_PASSPHRASE }}
+        run: |
+          node --test tests/qr-crypto.test.mjs
+          node scripts/encrypt-join-qr.mjs .private-images/public/qr.png join/qr.enc
+
+      - name: Remove private checkout
+        if: always()
+        run: rm -rf .private-images
+
+      - name: Commit encrypted image
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- join/qr.enc
+          git commit -m 'chore(join): update encrypted QR'
+          git push origin HEAD:main
+
+      # GITHUB_TOKEN commits do not automatically start the legacy Pages build.
+      - name: Rebuild GitHub Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"

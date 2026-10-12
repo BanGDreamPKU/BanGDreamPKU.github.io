@@ -1,3 +1,5 @@
+import { decryptQr } from './qr-crypto.mjs';
+
 (() => {
     'use strict';
 
@@ -43,41 +45,35 @@
             return;
         }
 
-        // The fixed username is public. Nginx verifies the secret on the server.
-        // UTF-8 encoding also supports Chinese passphrases.
-        let authorization = 'Basic ' + btoa(String.fromCharCode(...new TextEncoder().encode('join:' + passphrase)));
-        passphrase = '';
+        if (!window.crypto?.subtle) {
+            message('当前浏览器不支持口令验证，请使用新版浏览器并通过 HTTPS 打开本站。', true);
+            return;
+        }
+
         input.value = '';
         input.disabled = true;
         button.disabled = true;
         button.textContent = '正在验证…';
         form.setAttribute('aria-busy', 'true');
-        message('正在验证口令…');
+        message('正在加载二维码…');
         const controller = new AbortController();
         activeRequest = controller;
         const timeout = setTimeout(() => controller.abort(), 20000);
 
         try {
-            const response = await fetch('https://comb947.dedyn.io/qr.png', {
-                headers: { Authorization: authorization },
+            const response = await fetch('/join/qr.enc', {
                 credentials: 'omit',
                 cache: 'no-store',
                 referrerPolicy: 'no-referrer',
                 signal: controller.signal
             });
-            authorization = '';
-            if (response.status === 401 || response.status === 403) {
-                message('口令不正确，请重新搜索并核对第一个树洞的洞编号。', true);
-                return;
-            }
-            if (response.status === 429) {
-                message('尝试次数较多，请稍等一分钟再试。', true);
-                return;
-            }
-            if (!response.ok || !response.headers.get('Content-Type')?.startsWith('image/png')) {
-                throw new Error('Image unavailable');
-            }
-            const blob = await response.blob();
+            if (!response.ok) throw new Error('Image unavailable');
+            const encrypted = await response.arrayBuffer();
+            controller.signal.throwIfAborted();
+            message('正在验证口令…');
+            const blob = await decryptQr(encrypted, passphrase);
+            passphrase = '';
+            controller.signal.throwIfAborted();
             clearImage();
             objectUrl = URL.createObjectURL(blob);
             image.src = objectUrl;
@@ -89,11 +85,13 @@
             document.getElementById('qr-title').focus();
         } catch (error) {
             clearImage();
-            message(error.name === 'AbortError'
-                ? '连接超时，请稍后重新输入口令。'
-                : '暂时无法加载二维码，请检查网络后重试。', true);
+            message(controller.signal.aborted
+                ? '加载已取消或超时，请重新输入口令。'
+                : error.name === 'OperationError'
+                    ? '口令不正确，请重新搜索并核对第一个树洞的洞编号。'
+                    : '暂时无法加载二维码，请检查网络后重试。', true);
         } finally {
-            authorization = '';
+            passphrase = '';
             clearTimeout(timeout);
             activeRequest = null;
             input.disabled = false;
@@ -108,6 +106,6 @@
         reset();
         input.focus();
     });
-    // Do not persist credentials or an authenticated QR in browser storage/history.
+    // Keep the passphrase and decrypted QR out of browser storage/history.
     window.addEventListener('pagehide', reset);
 })();
