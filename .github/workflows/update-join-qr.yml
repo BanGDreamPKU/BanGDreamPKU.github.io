@@ -41,6 +41,24 @@ jobs:
           token: ${{ secrets.DISPLAY_IMAGES_TOKEN }}
           persist-credentials: false
 
+      - name: Verify private PNG and manifest
+        run: |
+          set -euo pipefail
+          qr=".private-images/public/qr.png"
+          manifest=".private-images/manifest.sha256"
+          test -s "$qr" || { echo 'Private qr.png is missing or empty.'; exit 1; }
+          magic=$(head -c 8 "$qr" | od -An -tx1 | tr -d ' \n')
+          test "$magic" = "89504e470d0a1a0a" || { echo "Private qr.png is not a valid PNG (magic=$magic)."; exit 1; }
+          if test -f "$manifest"; then
+            expected_line=$(awk '$3 == "qr.png" { print; found=1 } END { if (!found) exit 1 }' "$manifest")
+            expected_sha=$(printf '%s\n' "$expected_line" | awk '{print $1}')
+            expected_size=$(printf '%s\n' "$expected_line" | awk '{print $2}')
+            actual_sha=$(sha256sum "$qr" | awk '{print $1}')
+            actual_size=$(wc -c < "$qr" | tr -d ' ')
+            test "$actual_sha" = "$expected_sha" || { echo "SHA-256 mismatch: manifest=$expected_sha actual=$actual_sha"; exit 1; }
+            test "$actual_size" = "$expected_size" || { echo "Byte size mismatch: manifest=$expected_size actual=$actual_size"; exit 1; }
+          fi
+
       - name: Set up Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -62,6 +80,10 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -- join/qr.enc
+          if git diff --cached --quiet; then
+            echo 'No changes to join/qr.enc.'
+            exit 0
+          fi
           git commit -m 'chore(join): update encrypted QR'
           git push origin HEAD:main
 

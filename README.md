@@ -23,11 +23,15 @@ UTF-8 口令通过 PBKDF2-SHA256（210,000 次）派生密钥，完整头部参�
   该私有仓库禁用了 deploy keys，因此使用这个专用只读 token。
 - `JOIN_PASSPHRASE`：当前树洞编号。不要把编号写进源码或 workflow 输入参数。
 
-更新私有仓库中的 `public/qr.png`，或修改 `JOIN_PASSPHRASE` 后，在本站仓库
-Actions 中运行 **Update join QR**（选择 `main`）。工作流读取私有原图，加密并
-验证解密结果，只提交 `join/qr.enc`，然后显式请求 Pages 重新构建。
-也支持 `repository_dispatch` 事件 `join-qr-updated`，供私有仓库的发布流程触发；
-仅更新私有仓库不会自动更新本站，除非已接入该事件。
+更新私有仓库中的 `public/qr.png` 和 `manifest.sha256` 后，私有仓库的
+`publish-display-images` 工作流会自动校验图片并通过 `workflow_dispatch`
+触发本站的 **Update join QR**（需在 `display-images` 仓库配置仅授予本站
+**Actions: Read and write** 的 `SITE_DISPATCH_TOKEN`）。
+
+修改 `JOIN_PASSPHRASE` 或需手动重跑时，也可在本站仓库 Actions 中直接运行
+**Update join QR**（选择 `main`）。工作流读取并校验私有原图，加密并验证
+解密结果，只提交 `join/qr.enc`，然后显式请求 Pages 重新构建。仍兼容
+`repository_dispatch` 事件 `join-qr-updated`。
 
 此工作流适用于当前从 `main` 根目录发布的 Pages 配置。若以后改用自定义 Pages
 部署工作流，需要同步调整最后的发布步骤。原有图片服务器无需参与本站的验证和取图。
